@@ -7,6 +7,7 @@ import {
   resolveDesktopBuildTarget,
   preparedElectronExecutable,
   unpackedDesktopPaths,
+  resolveDesktopDevelopmentTarget,
   resolveDesktopTargetBuildPaths,
 } from '../scripts/desktop-build-paths.mjs'
 
@@ -86,6 +87,38 @@ describe('desktop build paths', () => {
     })
   })
 
+  it('resolves the primary runtime for local Linux ARM64 development', () => {
+    expect(developmentRuntimeDirectory({}, 'linux', 'arm64'))
+      .toContain(join('targets', 'linux-arm64', 'runtime', 'primary-runtime'))
+  })
+
+  it('selects Linux ARM64 for the local development launcher', () => {
+    expect(resolveDesktopDevelopmentTarget({}, 'linux', 'arm64')).toBe('linux-arm64')
+  })
+
+  it('honors explicit development target overrides', () => {
+    expect(resolveDesktopDevelopmentTarget({
+      DSH_DESKTOP_TARGET_PLATFORM: 'linux',
+      DSH_DESKTOP_TARGET_ARCH: 'arm64',
+    }, 'darwin', 'x64')).toBe('linux-arm64')
+  })
+
+  it('rejects unsupported Linux development architectures', () => {
+    expect(() => resolveDesktopDevelopmentTarget({}, 'linux', 'ia32')).toThrow(/unsupported target/u)
+  })
+
+  it('isolates Linux ARM64 development outputs from packaged targets', () => {
+    const linux = desktopTargetBuildPaths('linux-arm64')
+    const mac = desktopTargetBuildPaths('mac-arm64')
+    expect(linux.runtime).toContain(join('targets', 'linux-arm64', 'runtime'))
+    expect(linux.runtime).not.toBe(mac.runtime)
+    expect(linux.downloads).toBe(mac.downloads)
+  })
+
+  it('rejects Linux ARM64 as an installer target', () => {
+    expect(() => resolveDesktopBuildTarget({}, 'linux', 'arm64')).toThrow(/unsupported target/u)
+  })
+
   it('maps every target to the platform and architecture of the payload it prepares', () => {
     expect(desktopTargetPlatform('mac-arm64')).toEqual({ platform: 'darwin', arch: 'arm64' })
     expect(desktopTargetPlatform('mac-x64')).toEqual({ platform: 'darwin', arch: 'x64' })
@@ -101,6 +134,6 @@ describe('desktop build paths', () => {
     expect(resolveDesktopBuildTarget({}, 'win32', 'x64')).toBe('win-x64')
     expect(resolveDesktopBuildTarget({}, 'linux', 'x64')).toBe('linux-x64')
     expect(desktopTargetPlatform('linux-x64')).toEqual({ platform: 'linux', arch: 'x64' })
-    expect(() => desktopTargetBuildPaths('linux-arm64' as 'mac-x64')).toThrow(/unsupported target/u)
+    expect(() => desktopTargetBuildPaths('linux-ia32' as 'mac-x64')).toThrow(/unsupported target/u)
   })
 })
