@@ -11,9 +11,9 @@ export interface DevelopmentAppOptions {
   readonly directory: string
   readonly home: string
   readonly userData: string
-  readonly mainPort: number
-  readonly rendererPort: number
-  readonly hostPort: number
+  readonly mainPort?: number
+  readonly rendererPort?: number
+  readonly hostPort?: number
   readonly openDevtools: string
 }
 
@@ -63,14 +63,14 @@ export function developmentLauncher(options: DevelopmentAppOptions, bundle: stri
   const environment = {
     DSH_HOME: options.home,
     DSH_DESKTOP_DEV_APP: '1',
-    DSH_DESKTOP_HOST_INSPECT_PORT: String(options.hostPort),
+    DSH_DESKTOP_HOST_INSPECT_PORT: options.hostPort === undefined ? '' : String(options.hostPort),
     DSH_DESKTOP_OPEN_DEVTOOLS: options.openDevtools,
     ELECTRON_ENABLE_LOGGING: '1',
   }
   const args = [
     join(bundle, 'Contents', 'MacOS', 'Electron'),
-    `--inspect=127.0.0.1:${String(options.mainPort)}`,
-    `--remote-debugging-port=${String(options.rendererPort)}`,
+    ...options.mainPort === undefined ? [] : [`--inspect=127.0.0.1:${String(options.mainPort)}`],
+    ...options.rendererPort === undefined ? [] : [`--remote-debugging-port=${String(options.rendererPort)}`],
     `--user-data-dir=${options.userData}`,
     options.appRoot,
   ]

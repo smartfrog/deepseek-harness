@@ -58,41 +58,47 @@ async function runPackageScript(script: string, cwd: string): Promise<void> {
   await run(process.execPath, [packageManager, 'run', script], cwd)
 }
 
-async function launchElectron(): Promise<void> {
+async function launchElectron(debug: boolean): Promise<void> {
   const require = createRequire(import.meta.url)
   const electron: unknown = require('electron')
   if (typeof electron !== 'string') throw new Error('desktop development: electron executable is unavailable')
-  const mainPort = debugPort('DSH_DESKTOP_MAIN_INSPECT_PORT', 9229)
-  const rendererPort = debugPort('DSH_DESKTOP_RENDERER_DEBUG_PORT', 9222)
-  const hostPort = debugPort('DSH_DESKTOP_HOST_INSPECT_PORT', 9230)
+  const mainPort = debug ? debugPort('DSH_DESKTOP_MAIN_INSPECT_PORT', 9229) : undefined
+  const rendererPort = debug ? debugPort('DSH_DESKTOP_RENDERER_DEBUG_PORT', 9222) : undefined
+  const hostPort = debug ? debugPort('DSH_DESKTOP_HOST_INSPECT_PORT', 9230) : undefined
   const { home, userData } = prepareDevelopmentState(APP_ROOT)
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     DSH_HOME: home,
     DSH_DESKTOP_PRIMARY_RUNTIME_DIR: process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory(),
-    DSH_DESKTOP_HOST_INSPECT_PORT: String(hostPort),
-    DSH_DESKTOP_OPEN_DEVTOOLS: process.env.DSH_DESKTOP_OPEN_DEVTOOLS ?? '1',
-    ELECTRON_ENABLE_LOGGING: process.env.ELECTRON_ENABLE_LOGGING ?? '1',
+    DSH_DESKTOP_HOST_INSPECT_PORT: hostPort === undefined ? undefined : String(hostPort),
+    DSH_DESKTOP_OPEN_DEVTOOLS: debug ? process.env.DSH_DESKTOP_OPEN_DEVTOOLS ?? '1' : '0',
+    ELECTRON_ENABLE_LOGGING: process.env.ELECTRON_ENABLE_LOGGING ?? (debug ? '1' : undefined),
   }
   console.log(`desktop development: DSH_HOME=${home}`)
   console.log(`desktop development: userData=${userData}`)
-  console.log(`desktop development: inspectors main=${String(mainPort)}, renderer=${String(rendererPort)}, host=${String(hostPort)}`)
+  if (debug) console.log(`desktop development: inspectors main=${String(mainPort)}, renderer=${String(rendererPort)}, host=${String(hostPort)}`)
   if (process.platform === 'darwin') {
     const executable = prepareDevelopmentApp({ electron, appRoot: APP_ROOT, directory: DEVELOPMENT_ROOT, home, userData,
-      mainPort, rendererPort, hostPort, openDevtools: environment.DSH_DESKTOP_OPEN_DEVTOOLS! })
+      ...mainPort === undefined ? {} : { mainPort },
+      ...rendererPort === undefined ? {} : { rendererPort },
+      ...hostPort === undefined ? {} : { hostPort },
+      openDevtools: environment.DSH_DESKTOP_OPEN_DEVTOOLS! })
     await run(executable, [], APP_ROOT, environment)
     return
   }
   await run(electron, [
-    `--inspect=127.0.0.1:${String(mainPort)}`,
-    `--remote-debugging-port=${String(rendererPort)}`,
+    ...mainPort === undefined ? [] : [`--inspect=127.0.0.1:${String(mainPort)}`],
+    ...rendererPort === undefined ? [] : [`--remote-debugging-port=${String(rendererPort)}`],
     `--user-data-dir=${userData}`,
     APP_ROOT,
   ], APP_ROOT, environment)
 }
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { 'skip-build': { type: 'boolean', default: false } } })
+  const { values } = parseArgs({ options: {
+    'skip-build': { type: 'boolean', default: false },
+    debug: { type: 'boolean', default: false },
+  } })
   const target = resolveDesktopDevelopmentTarget()
   if (!values['skip-build']) {
     await runPackageScript('build:artifacts', REPOSITORY_ROOT)
@@ -137,7 +143,7 @@ async function main(): Promise<void> {
     target,
   })
   await preparePrimaryRuntime({ target })
-  await launchElectron()
+  await launchElectron(values.debug)
 }
 
 await main().catch((error: unknown) => {

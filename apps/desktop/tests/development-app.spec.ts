@@ -6,6 +6,14 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { developmentLauncher } from '../scripts/development-app.ts'
 
+it('omits inspector flags from a normal macOS cold-start launcher', () => {
+  const launcher = developmentLauncher({ electron: '/Electron.app/Contents/MacOS/Electron', appRoot: '/workspace',
+    directory: '/development', home: '/home', userData: '/browser', openDevtools: '0' }, '/Harness Dev.app')
+  expect(launcher).not.toContain('--inspect=')
+  expect(launcher).not.toContain('--remote-debugging-port=')
+  expect(launcher).toContain("export DSH_DESKTOP_HOST_INSPECT_PORT=''\n")
+})
+
 it.skipIf(process.platform === 'win32')('passes literal workspace paths and cold-start settings to Electron', () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-development-app-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
